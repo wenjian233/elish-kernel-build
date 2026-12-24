@@ -72,6 +72,10 @@ jobs:
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE \
             HOSTCFLAGS=-fcommon"
           make $COMMON "${{ inputs.defconfig }}"
+          # 上游 msm_gsi.h 的 union __packed 在 genksyms 下语法解析失败，
+          # 导致 gsi_write_channel_scratch 缺 __crc_ 符号，ld.lld 报 ABS32 重定位错误；
+          # 该内核几乎无外挂模块，关闭 MODVERSIONS 即可绕过
+          scripts/config --file out/.config -d MODVERSIONS
           # elish/enuma 使用 CONFIG_BUILD_ARM64_UNCOMPRESSED_KERNEL=y，
           # 默认 all 目标会生成 Image（未压缩）+ 全量 dtbs，不生成 Image.gz
           make -j$(nproc) $COMMON all
