@@ -37,18 +37,17 @@ cd tools
 
 ## 补丁说明
 
-`patches/real-fixes.patch` 仅修改 3 个构建工具文件：
+构建工具修复已内嵌在 workflow 的 Build kernel 步骤中，仅修改 3 个文件：
 
 - `scripts/gcc-wrapper.py`：Python2 → Python3
 - `scripts/genksyms/parse.y`、`lex.l`：回移植 Linux 主线 `6494bd2d05` / `82db1c2910`，修复 `union/struct __attribute__((packed))` 导致的 genksyms 语法错误与 CRC 缺失
 
-不改动任何驱动、调度或设备配置。
+不改动任何驱动、调度或设备配置，构建时也不需要额外检出本仓库。
 
 ## 目录
 
 ```
-.github/workflows/build-kernel.yml   编译工作流
-patches/real-fixes.patch             构建工具修复
+.github/workflows/build-kernel.yml   编译工作流（含内嵌补丁）
 tools/magiskboot                     arm64 magiskboot (Magisk v28.1)
 tools/avbtool.py                     AOSP avbtool 1.3.0
 tools/repack-boot.sh                 boot.img 重打包脚本
