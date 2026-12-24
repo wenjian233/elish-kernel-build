@@ -63,7 +63,7 @@ jobs:
         env:
           PYTHON: python3
         run: |
-          # 应用真实修复：1) gcc-wrapper.py 转 Python3；2) __GENKSYMS__ 下 __packed 置空
+          # 应用真实修复：1) gcc-wrapper.py 转 Python3；2) 回移植 Linux 主线 genksyms 对 packed 属性的修复
           patch -p1 < "$GITHUB_WORKSPACE/build-scripts/patches/real-fixes.patch"
           # 修复源码压缩包丢失的脚本可执行位
           chmod +x scripts/*.sh scripts/kconfig/*.sh arch/arm64/kernel/vdso/*.sh
