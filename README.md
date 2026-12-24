@@ -42,10 +42,10 @@ cd tools
 ## 目录
 
 ```
-.github/workflows/build-kernel.yml   # 编译工作流
-tools/magiskboot                     # arm64 magiskboot (Magisk v28.1)
-tools/avbtool.py                     # AOSP avbtool 1.3.0
-tools/repack-boot.sh                 # boot.img 重打包脚本
+/workflows/build-kernel.yml   # 编译工作流
+/tools/magiskboot                     # arm64 magiskboot (Magisk v28.1)
+/tools/avbtool.py                     # AOSP avbtool 1.3.0
+/tools/repack-boot.sh                 # boot.img 重打包脚本
 ```
 
 ## 免责声明
