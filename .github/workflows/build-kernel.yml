@@ -32,7 +32,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential flex bison bc libssl-dev \
-            libelf-dev lz4 zlib1g-dev libncurses-dev cpio xz-utils python2
+            libelf-dev lz4 zlib1g-dev libncurses-dev cpio xz-utils
 
       - name: Setup AOSP Clang r377782c + GCC 4.9 (2021 toolchain)
         run: |
@@ -56,16 +56,16 @@ jobs:
       - name: Build kernel
         working-directory: kernel
         env:
-          PYTHON: python2
+          PYTHON: python3
         run: |
+          # 应用真实修复：1) gcc-wrapper.py 转 Python3；2) __GENKSYMS__ 下 __packed 置空
+          patch -p1 < ../patches/real-fixes.patch
           # 修复源码压缩包丢失的脚本可执行位
           chmod +x scripts/*.sh scripts/kconfig/*.sh arch/arm64/kernel/vdso/*.sh
           # 校验上游软链完整（actions/checkout 用 git clone，默认保留软链）
           test -L include/uapi/linux/ion.h
           test -L scripts/dtc/include-prefixes/dt-bindings
           test -L arch/arm64/configs/elish_user_defconfig
-          # Makefile 中 CC 包了一层 python2 的 gcc-wrapper.py，改为直接 clang
-          sed -i 's|^CC\s*=.*|CC = clang|' Makefile
           # 与小米 AndroidKernel.mk 一致：REAL_CC=clang + CLANG_TRIPLE=aarch64-linux-gnu-，
           # 链接器仍用 AOSP GCC 4.9 的 $(CROSS_COMPILE)ld（GNU ld），而非 GKI 的 ld.lld；
           # 混用 ld.lld 会在 vmlinux 最终链接时报 output file too large。
@@ -74,10 +74,6 @@ jobs:
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE \
             HOSTCFLAGS=-fcommon"
           make $COMMON "${{ inputs.defconfig }}"
-          # 上游 msm_gsi.h 的 union __packed 在 genksyms 下语法解析失败，
-          # 导致 gsi_write_channel_scratch 缺 __crc_ 符号，ld.lld 报 ABS32 重定位错误；
-          # 该内核几乎无外挂模块，关闭 MODVERSIONS 即可绕过
-          scripts/config --file out/.config -d MODVERSIONS
           # elish/enuma 使用 CONFIG_BUILD_ARM64_UNCOMPRESSED_KERNEL=y，
           # 默认 all 目标会生成 Image（未压缩）+ 全量 dtbs，不生成 Image.gz
           make -j$(nproc) $COMMON all

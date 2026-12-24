@@ -1,0 +1,54 @@
+--- a/include/linux/compiler_types.h
++++ b/include/linux/compiler_types.h
+@@ -222,7 +222,11 @@
+ #define __malloc		__attribute__((__malloc__))
+ #define __used			__attribute__((__used__))
+ #define __noreturn		__attribute__((noreturn))
++#ifdef __GENKSYMS__
++#define __packed
++#else
+ #define __packed		__attribute__((packed))
++#endif
+ #define __weak			__attribute__((weak))
+ #define __alias(symbol)		__attribute__((alias(#symbol)))
+ #define __cold			__attribute__((cold))
+--- a/scripts/gcc-wrapper.py
++++ b/scripts/gcc-wrapper.py
+@@ -1,4 +1,4 @@
+-#! /usr/bin/env python2
++#! /usr/bin/env python3
+ # SPDX-License-Identifier: GPL-2.0-only
+ # Copyright (c) 2011-2017, 2018 The Linux Foundation. All rights reserved.
+ 
+@@ -31,7 +31,7 @@
+     line = line.rstrip('\n')
+     m = warning_re.match(line)
+     if m and m.group(2) not in allowed_warnings:
+-        print "error, forbidden warning:", m.group(2)
++        print("error, forbidden warning:", m.group(2))
+ 
+         # If there is a warning, remove any object if it exists.
+         if ofile:
+@@ -56,7 +56,8 @@
+     try:
+         proc = subprocess.Popen(args, stderr=subprocess.PIPE)
+         for line in proc.stderr:
+-            print line,
++            line = line.decode("utf-8", "replace")
++            print(line, end=" ")
+             interpret_warning(line)
+ 
+         result = proc.wait()
+@@ -63,10 +64,10 @@
+         result = e.errno
+         if result == errno.ENOENT:
+-            print args[0] + ':',e.strerror
+-            print 'Is your PATH set correctly?'
++            print(args[0] + ':', e.strerror)
++            print('Is your PATH set correctly?')
+         else:
+-            print ' '.join(args), str(e)
++            print(' '.join(args), str(e))
+ 
+     return result
+ 
