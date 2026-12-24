@@ -73,8 +73,11 @@ jobs:
           # 参数与源码 build.config.common / build.config.aarch64 完全一致
           # 注意：Makefile 中 CC 包了一层 python2 的 gcc-wrapper.py，需改为直接 clang
           sed -i 's|^CC\s*=.*|CC = clang|' Makefile
+          # CLANG_TRIPLE 用 aarch64-linux-android-，与 GCC 4.9 里的 as/ld 名称一致；
+          # HOSTCFLAGS=-fcommon 兼容 Ubuntu 22.04 GCC 11 默认 -fno-common 导致的 dtc yylloc 冲突
           COMMON="ARCH=arm64 O=out CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy \
-            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE"
+            CLANG_TRIPLE=aarch64-linux-android- CROSS_COMPILE=$CROSS_COMPILE \
+            HOSTCFLAGS=-fcommon"
           make $COMMON "${{ inputs.defconfig }}"
           make -j$(nproc) $COMMON
 
