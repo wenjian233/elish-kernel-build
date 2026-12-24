@@ -1,0 +1,60 @@
+--- a/include/linux/sched.h	2021-08-24 23:58:52.479000000 +0800
++++ b/include/linux/sched.h	2026-12-25 01:27:30.170413446 +0800
+@@ -2229,14 +2229,14 @@
+ 		current->flags &= ~PF_WAKE_UP_IDLE;
+ }
+ 
+-extern inline bool is_critical_task(struct task_struct *p);
++extern bool is_critical_task(struct task_struct *p);
+ 
+-extern inline bool is_top_app(struct task_struct *p);
++extern bool is_top_app(struct task_struct *p);
+ 
+-extern inline bool is_inherit_top_app(struct task_struct *p);
++extern bool is_inherit_top_app(struct task_struct *p);
+ 
+ #define INHERIT_DEPTH 2
+-extern inline void set_inherit_top_app(struct task_struct *p,
++extern void set_inherit_top_app(struct task_struct *p,
+ 					struct task_struct *from);
+-extern inline void restore_inherit_top_app(struct task_struct *p);
++extern void restore_inherit_top_app(struct task_struct *p);
+ #endif
+--- a/kernel/sched/core.c	2021-08-24 23:58:52.479000000 +0800
++++ b/kernel/sched/core.c	2026-12-25 01:27:33.090413445 +0800
+@@ -8669,22 +8669,22 @@
+ 
+ __read_mostly bool sched_predl = 1;
+ 
+-inline bool is_critical_task(struct task_struct *p)
++bool is_critical_task(struct task_struct *p)
+ {
+ 	return is_top_app(p) || is_inherit_top_app(p);
+ }
+ 
+-inline bool is_top_app(struct task_struct *p)
++bool is_top_app(struct task_struct *p)
+ {
+ 	return p && p->top_app > 0;
+ }
+ 
+-inline bool is_inherit_top_app(struct task_struct *p)
++bool is_inherit_top_app(struct task_struct *p)
+ {
+ 	return p && p->inherit_top_app > 0;
+ }
+ 
+-inline void set_inherit_top_app(struct task_struct *p,
++void set_inherit_top_app(struct task_struct *p,
+ 				struct task_struct *from)
+ {
+ 	if (!p || !from)
+@@ -8697,7 +8697,7 @@
+ #endif
+ }
+ 
+-inline void restore_inherit_top_app(struct task_struct *p)
++void restore_inherit_top_app(struct task_struct *p)
+ {
+ 	if (p && is_inherit_top_app(p)) {
+ 		p->inherit_top_app = 0;

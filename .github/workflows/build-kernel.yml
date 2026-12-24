@@ -1,0 +1,96 @@
+name: Build Xiaomi Pad 5 Pro (elish) Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: 'Defconfig'
+        required: true
+        default: 'vendor/elish_user_defconfig'
+        type: choice
+        options:
+          - vendor/elish_user_defconfig
+          - vendor/enuma_user_defconfig
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    # 编译器使用 2021 年同款 AOSP clang-r377782c + GCC 4.9；
+    # ubuntu-20.04 hosted runner 已退役，故宿主机选 22.04（不影响目标工具链）
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          repository: MiCode/Xiaomi_Kernel_OpenSource
+          ref: elish-r-oss
+          path: kernel
+
+      - name: Install 2021-era build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential flex bison bc libssl-dev \
+            libelf-dev lz4 zlib1g-dev libncurses-dev cpio xz-utils python2 ccache
+
+      - name: Setup AOSP Clang r377782c + GCC 4.9 (2021 toolchain)
+        run: |
+          mkdir -p "$HOME/toolchains/clang" "$HOME/toolchains/gcc"
+          # clang-r377782c + 同版本 LLVM binutils（AOSP android11-release 提交 41b7d38791，2021-03）
+          curl -L --retry 3 -o clang.tar.gz \
+            'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/41b7d38791/clang-r377782c.tar.gz'
+          tar -xzf clang.tar.gz -C "$HOME/toolchains/clang"
+          # AOSP/高通 GCC 4.9 交叉编译器（提供 aarch64-linux-androidkernel-* binutils）
+          curl -L --retry 3 -o gcc.tar.gz \
+            'https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/+archive/refs/heads/android12-release.tar.gz'
+          tar -xzf gcc.tar.gz -C "$HOME/toolchains/gcc"
+          echo "$HOME/toolchains/clang/bin" >> "$GITHUB_PATH"
+          echo "CROSS_COMPILE=$HOME/toolchains/gcc/bin/aarch64-linux-androidkernel-" >> "$GITHUB_ENV"
+
+      - name: Build kernel
+        working-directory: kernel
+        env:
+          PYTHON: python2
+        run: |
+          chmod +x scripts/*.sh scripts/kconfig/*.sh arch/arm64/kernel/vdso/*.sh
+          # GitHub zip 下载会丢失软链，按 git tree 还原 elish 编译必需的链接
+          ln -sfn ../../uapi/linux/input-event-codes.h include/dt-bindings/input/linux-event-codes.h
+          ln -sfn ../../../drivers/staging/android/uapi/ion.h include/uapi/linux/ion.h
+          ln -sfn ../../../drivers/staging/android/uapi/msm_ion.h include/uapi/linux/msm_ion.h
+          # dtc include-prefixes 下的软链
+          for n in arc arm arm64 c6x dt-bindings h8300 microblaze mips nios2 openrisc powerpc sh xtensa; do
+            ln -sfn "../../../$n" "scripts/dtc/include-prefixes/$n"
+          done
+          # elish_user_defconfig 本身是软链
+          ln -sfn vendor/elish_user_defconfig arch/arm64/configs/elish_user_defconfig
+          ln -sfn vendor/enuma_user_defconfig arch/arm64/configs/enuma_user_defconfig
+          # xt_mark.h 在 GitHub git tree 中存在，zip 下载偶发漏掉，确保存在
+          test -f include/uapi/linux/netfilter/xt_mark.h || \
+            curl -fsSL -o include/uapi/linux/netfilter/xt_mark.h \
+              'https://raw.githubusercontent.com/MiCode/Xiaomi_Kernel_OpenSource/elish-r-oss/include/uapi/linux/netfilter/xt_mark.h'
+          export PATH="$HOME/toolchains/clang/bin:$PATH"
+          # 参数与源码 build.config.common / build.config.aarch64 完全一致
+          # 注意：Makefile 中 CC 包了一层 python2 的 gcc-wrapper.py，需改为直接 clang
+          sed -i 's|^CC\s*=.*|CC = clang|' Makefile
+          COMMON="ARCH=arm64 O=out CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy \
+            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE"
+          make $COMMON "${{ inputs.defconfig }}"
+          make -j$(nproc) $COMMON
+
+      - name: Package artifacts
+        run: |
+          mkdir -p artifacts
+          cp kernel/out/arch/arm64/boot/Image.gz artifacts/
+          cp kernel/out/arch/arm64/boot/dts/vendor/*.dtb artifacts/ 2>/dev/null || true
+          cp kernel/out/vmlinux artifacts/ 2>/dev/null || true
+          cp kernel/out/System.map artifacts/ 2>/dev/null || true
+          cp kernel/out/.config artifacts/defconfig
+          tar -czf elish-kernel.tar.gz -C artifacts .
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: elish-kernel-${{ inputs.defconfig }}
+          path: elish-kernel.tar.gz
+          retention-days: 30
