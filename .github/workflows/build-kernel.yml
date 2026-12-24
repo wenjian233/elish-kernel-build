@@ -66,9 +66,11 @@ jobs:
           test -L arch/arm64/configs/elish_user_defconfig
           # Makefile 中 CC 包了一层 python2 的 gcc-wrapper.py，改为直接 clang
           sed -i 's|^CC\s*=.*|CC = clang|' Makefile
-          # 参数与源码 build.config.common / build.config.aarch64 完全一致
+          # 与小米 AndroidKernel.mk 一致：REAL_CC=clang + CLANG_TRIPLE=aarch64-linux-gnu-，
+          # 链接器仍用 AOSP GCC 4.9 的 $(CROSS_COMPILE)ld（GNU ld），而非 GKI 的 ld.lld；
+          # 混用 ld.lld 会在 vmlinux 最终链接时报 output file too large。
           # HOSTCFLAGS=-fcommon 兼容 Ubuntu 22.04 GCC 11 默认 -fno-common 导致的 dtc yylloc 冲突
-          COMMON="ARCH=arm64 O=out CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy \
+          COMMON="ARCH=arm64 O=out CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE \
             HOSTCFLAGS=-fcommon"
           make $COMMON "${{ inputs.defconfig }}"
