@@ -11,6 +11,11 @@ on:
         options:
           - vendor/elish_user_defconfig
           - vendor/enuma_user_defconfig
+      kernelsu:
+        description: 'Integrate KernelSU v0.9.5 + path_umount backport'
+        required: false
+        default: true
+        type: boolean
   push:
     branches: [ main ]
 
@@ -58,6 +63,60 @@ jobs:
         env:
           PYTHON: python3
         run: |
+          # 可选：集成 KernelSU v0.9.5（4.19 原生支持）并回移植 path_umount
+          if [ "${{ inputs.kernelsu }}" = "true" ]; then
+            git clone --depth 1 --branch v0.9.5 https://github.com/tiann/KernelSU.git KernelSU
+            ln -sfn "$(realpath --relative-to=drivers KernelSU/kernel)" drivers/kernelsu
+            printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+            sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+            cat > /tmp/path_umount.patch <<'PATCH_EOF'
+          --- a/fs/namespace.c
+          +++ b/fs/namespace.c
+          @@ -1635,6 +1635,41 @@
+           #endif
+           	return capable(CAP_SYS_ADMIN);
+           }
+          +
+          +static int can_umount(const struct path *path, int flags)
+          +{
+          +	struct mount *mnt = real_mount(path->mnt);
+          +
+          +	if (flags & ~(MNT_FORCE | MNT_DETACH | MNT_EXPIRE | UMOUNT_NOFOLLOW))
+          +		return -EINVAL;
+          +	if (!may_mount())
+          +		return -EPERM;
+          +	if (path->dentry != path->mnt->mnt_root)
+          +		return -EINVAL;
+          +	if (!check_mnt(mnt))
+          +		return -EINVAL;
+          +	if (mnt->mnt.mnt_flags & MNT_LOCKED) /* Check optimistically */
+          +		return -EINVAL;
+          +	if (flags & MNT_FORCE && !capable(CAP_SYS_ADMIN))
+          +		return -EPERM;
+          +	return 0;
+          +}
+          +
+          +int path_umount(struct path *path, int flags)
+          +{
+          +	struct mount *mnt = real_mount(path->mnt);
+          +	int ret;
+          +
+          +	ret = can_umount(path, flags);
+          +	if (!ret)
+          +		ret = do_umount(mnt, flags);
+          +
+          +	/* we mustn't call path_put() as that would clear mnt_expiry_mark */
+          +	dput(path->dentry);
+          +	mntput_no_expire(mnt);
+          +	return ret;
+          +}
+          +EXPORT_SYMBOL(path_umount);
+           
+           /*
+            * Now umount can handle mount points as well as block devices.
+          PATCH_EOF
+            patch -p1 < /tmp/path_umount.patch
+          fi
           # 应用构建工具修复（内嵌补丁）：
           # 1) gcc-wrapper.py 转 Python3
           # 2) 回移植 Linux 主线 6494bd2d05 / 82db1c2910 修复 genksyms 对 packed 属性的解析
@@ -174,6 +233,10 @@ jobs:
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE \
             HOSTCFLAGS=-fcommon"
           make $COMMON "${{ inputs.defconfig }}"
+          if [ "${{ inputs.kernelsu }}" = "true" ]; then
+            scripts/config --file out/.config -e KSU
+            make $COMMON olddefconfig
+          fi
           # elish/enuma 使用 CONFIG_BUILD_ARM64_UNCOMPRESSED_KERNEL=y，
           # 默认 all 目标会生成 Image（未压缩）+ 全量 dtbs，不生成 Image.gz
           make -j$(nproc) $COMMON all
