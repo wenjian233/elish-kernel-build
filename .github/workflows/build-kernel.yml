@@ -20,6 +20,11 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
+      - name: Checkout build scripts and patches
+        uses: actions/checkout@v4
+        with:
+          path: build-scripts
+
       - name: Checkout kernel source
         uses: actions/checkout@v4
         with:
@@ -59,7 +64,7 @@ jobs:
           PYTHON: python3
         run: |
           # 应用真实修复：1) gcc-wrapper.py 转 Python3；2) __GENKSYMS__ 下 __packed 置空
-          patch -p1 < ../patches/real-fixes.patch
+          patch -p1 < "$GITHUB_WORKSPACE/build-scripts/patches/real-fixes.patch"
           # 修复源码压缩包丢失的脚本可执行位
           chmod +x scripts/*.sh scripts/kconfig/*.sh arch/arm64/kernel/vdso/*.sh
           # 校验上游软链完整（actions/checkout 用 git clone，默认保留软链）
