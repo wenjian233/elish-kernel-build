@@ -1,39 +1,87 @@
-# GitHub Actions 编译小米 Pad 5 Pro (elish) 内核
+# Xiaomi Pad 5 Pro (elish / enuma) 内核构建与 boot.img 重打包
 
-## 使用方法
+本仓库包含两部分：
+1. **GitHub Actions 工作流**：从 [MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource) 的 `elish-r-oss` 分支编译内核
+2. **boot.img 重打包工具**：把编译出的 `Image` 替换进原厂 boot.img，并重算 AVB 哈希
 
-1. 在 GitHub 新建一个仓库（比如 `elish-kernel-build`），把本目录的 `.github/` 和 `patches/` 推上去：
+---
 
+## 一、云端编译内核
+
+### 触发方式
+打开仓库 → **Actions** → **Build Xiaomi Pad 5 Pro (elish) Kernel** → **Run workflow**：
+- `vendor/elish_user_defconfig`：WiFi 版（elish，代号 `elish`）
+- `vendor/enuma_user_defconfig`：5G 版（enuma，代号 `enuma`）
+
+编译约 9–10 分钟，完成后在 Artifacts 下载 `elish-kernel-<run_id>`，内含：
+- `Image`（未压缩 ARM64 内核，约 41 MB）
+- `vmlinux`、`System.map`、`defconfig`、若干 `.dtb`（高通通用板，不含 elish 专属 dtb）
+
+### 工具链（对齐 2021 年原版）
+| 项目 | 版本 |
+|---|---|
+| 编译器 | AOSP `clang-r377782c`（clang 10.0.5，android11-release `41b7d38791`） |
+| 汇编器/链接器 | AOSP GCC 4.9 `aarch64-linux-androidkernel-*` binutils（GNU ld） |
+| 参数 | `ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- HOSTCFLAGS=-fcommon` |
+| 依据 | 小米 `AndroidKernel.mk`（`REAL_CC=clang`，GNU ld）+ `build.config.common` |
+
+### 源码修复（零绕过）
+`patches/real-fixes.patch` 只改 3 个构建工具文件，不改任何驱动、调度或设备代码：
+
+1. `scripts/gcc-wrapper.py`：Python2 → Python3（Ubuntu 22.04 移除了 python2，行为等价）
+2. `scripts/genksyms/parse.y` + `lex.l`：回移植 Linux 主线提交
+   - `6494bd2d05` — genksyms: fix syntax error for attribute after 'union'
+   - `82db1c2910` — genksyms: fix syntax error for attribute after 'struct'
+
+这修复了上游 `union __packed gsi_channel_scratch` 在 `CONFIG_MODVERSIONS=y` 下导致
+`EXPORT symbol "gsi_write_channel_scratch" version generation failed` 的问题。
+**没有**关闭 `MODVERSIONS`、**没有**改 `__packed`、**没有** `sed` 改 Makefile。
+
+最终构建验证：modpost 零 CRC 警告，`__kcrctab` 完整，`CONFIG_MODVERSIONS=y`。
+
+---
+
+## 二、重打包 boot.img
+
+> 由于开源内核不含 elish 专属设备树，必须用**当前系统版本对应的原厂 boot.img** 作为底包，
+> 保留其 ramdisk、dtb、cmdline，只替换 kernel。
+
+### 准备
+- 原厂 boot.img（例如你设备上提取的，AVB 指纹应为 `Xiaomi/elish/elish:11/...`）
+- 云端编译产出的 `Image`
+- Ubuntu / proot 环境，带 `python3`、`realpath`
+- `tools/` 下已附带 `magiskboot`（arm64）、`avbtool.py`、`repack-boot.sh`
+
+### 一键重打包
 ```bash
-cd elish-gha
-git init
-git add .github patches
-git commit -m "Add elish kernel build workflow"
-git branch -M main
-git remote add origin https://github.com/<你的用户名>/elish-kernel-build.git
-git push -u origin main
+cd tools
+./repack-boot.sh <原厂boot.img> <新kernel Image> <输出boot.img> [分区大小字节]
 ```
+默认分区大小 `134217728`（128 MB，elish boot 分区大小）。
 
-2. 打开仓库 → **Actions** → **Build Xiaomi Pad 5 Pro (elish) Kernel** → **Run workflow**
-   - `defconfig`：默认 `vendor/elish_user_defconfig`（Pad 5 Pro）；5G 版选 `vendor/enuma_user_defconfig`
-   - `toolchain`：推荐 `aosp-clang`（与小米/高通官方 `build.config.common` 的 clang-r377782c 一致）；`gcc13` 也已适配
+脚本流程：
+1. `magiskboot unpack -h` 解包原厂 boot.img
+2. `avbtool info_image` 读取原厂 AVB salt、fingerprint、os_version、security_patch
+3. 替换 `kernel` 为新的 `Image`（保留 ramdisk / header / cmdline）
+4. `magiskboot repack` 重打包
+5. `avbtool add_hash_footer` 重新计算 AVB hash 描述符
+6. `avbtool verify_image` 校验通过
 
-3. 编译结束后在 Actions 运行页底部 **Artifacts** 下载 `elish-kernel-*.tar.gz`，内含：
-   - `Image.gz`（内核镜像）
-   - `*.dtb`（设备树，如有）
-   - `vmlinux`、`System.map`、`defconfig`
+### 刷入（需自行确认并承担风险）
+```bash
+fastboot flash boot_a <输出boot.img>
+fastboot flash boot_b <输出boot.img>   # 按当前槽位选择
+fastboot reboot
+```
+前提：Bootloader 已解锁。刷机前请备份，确认原厂 boot.img 与当前系统版本匹配。
 
-## 说明
+---
 
-- workflow 直接 checkout `MiCode/Xiaomi_Kernel_OpenSource` 的 `elish-r-oss` 分支，不需要上传 986 MB 源码。
-- 工具链严格对齐 2021 年源码里的 `build.config.common` / `build.config.aarch64`：
-  - `clang-r377782c`（AOSP `android11-release` 提交 `41b7d38791`，含同版 LLVM binutils）
-  - `aarch64-linux-androidkernel-4.9` binutils（AOSP GCC 4.9）
-  - `CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy CLANG_TRIPLE=aarch64-linux-gnu-`
-  - `chmod +x` 修复源码压缩包丢失的脚本可执行位
-  - 还原 GitHub zip 下载丢失的软链（`include/uapi/linux/ion.h`、`msm_ion.h`、`linux-event-codes.h`、`scripts/dtc/include-prefixes/*`），并补齐偶发缺失的 `include/uapi/linux/netfilter/xt_mark.h`
-  - `sed` 将 Makefile 的 `CC = $(PYTHON) $(srctree)/scripts/gcc-wrapper.py $(REAL_CC)` 改为直接 `clang`，避免 python2 wrapper 兼容问题
-  - 安装 `cpio`、`xz-utils`（`kernel/kheaders_data.tar.xz` 生成需要）
-- 宿主机用 `ubuntu-22.04`（`ubuntu-20.04` GitHub hosted runner 已退役），仅作为执行环境，目标工具链仍是 2021 年版本。
-- `patches/gcc13-compat.patch` 是给本机 GCC 13 编译用的可选补丁，workflow 的当年 clang 环境**不需要**它。
-- 产物为 `Image.gz` 等内核镜像，刷机还需按设备实际情况打包成 boot.img（magiskboot/AIK 等）并解锁 Bootloader；本 workflow 不负责刷入。
+## 仓库结构
+```
+.github/workflows/build-kernel.yml   # 云端编译工作流
+patches/real-fixes.patch             # 主线同源的构建工具修复
+tools/magiskboot                     # arm64 magiskboot (Magisk v28.1)
+tools/avbtool.py                     # AOSP avbtool 1.3.0
+tools/repack-boot.sh                 # 一键重打包脚本
+```
