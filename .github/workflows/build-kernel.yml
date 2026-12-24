@@ -63,8 +63,9 @@ jobs:
           ln -sfn ../../../drivers/staging/android/uapi/msm_ion.h include/uapi/linux/msm_ion.h
           # dtc include-prefixes 下的软链
           for n in arc arm arm64 c6x dt-bindings h8300 microblaze mips nios2 openrisc powerpc sh xtensa; do
-            ln -sfn "../../../$n" "scripts/dtc/include-prefixes/$n"
+            ln -sfn "../../../../$n" "scripts/dtc/include-prefixes/$n"
           done
+          ln -sfn ../include/dt-bindings scripts/dtc/include-prefixes/dt-bindings
           # elish_user_defconfig 本身是软链
           ln -sfn vendor/elish_user_defconfig arch/arm64/configs/elish_user_defconfig
           ln -sfn vendor/enuma_user_defconfig arch/arm64/configs/enuma_user_defconfig
