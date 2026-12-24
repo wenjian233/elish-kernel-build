@@ -98,6 +98,6 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: elish-kernel-${{ inputs.defconfig }}
+          name: elish-kernel-${{ github.run_id }}
           path: elish-kernel.tar.gz
           retention-days: 30
