@@ -9,7 +9,7 @@ Xiaomi Pad 5 Pro（elish / enuma）自定义内核构建与 boot.img 重打包�
 | 项目 | 值 |
 |---|---|
 | 设备 | Pad 5 Pro WiFi (`elish`) / 5G (`enuma`) |
-| 平台 | Snapdragon 870 / Kona |
+| 平台 | Snapdragon 870  |
 | 内核 | Linux 4.19.113 (`-perf`) |
 | 系统 | Android 11 (R) · MIUI 12.5 (21.8.20) |
 | 工具链 | AOSP `clang-r377782c` + GCC 4.9 binutils，GNU ld |
