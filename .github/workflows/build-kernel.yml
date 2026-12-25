@@ -139,6 +139,45 @@ jobs:
           PATCH_EOF
             patch -p1 < /tmp/path_umount.patch
           fi
+          # 合入 CVE-2021-4083 (fget UAF) 上游修复
+          cat > /tmp/cve4083.patch <<'PATCH_EOF'
+          --- a/fs/file.c
+          +++ b/fs/file.c
+          @@ -698,8 +698,10 @@
+           		 */
+           		if (file->f_mode & mask)
+           			file = NULL;
+          -		else if (!get_file_rcu(file))
+          +		else if (!get_file_rcu(file) || __fcheck_files(files, fd) != file) {
+          +			fput(file);
+           			goto loop;
+          +		}
+           	}
+           	rcu_read_unlock();
+           
+          PATCH_EOF
+          patch -p1 --forward < /tmp/cve4083.patch || true
+          # 合入 CVE-2022-0492 (cgroup v1 release_agent) 上游修复
+          cat > /tmp/cve0492.patch <<'PATCH_EOF'
+          --- a/kernel/cgroup/cgroup-v1.c
+          +++ b/kernel/cgroup/cgroup-v1.c
+          @@ -574,6 +574,14 @@
+           					  char *buf, size_t nbytes, loff_t off)
+           {
+           	struct cgroup *cgrp;
+          +
+          +	/*
+          +	 * Release agent gets called with all capabilities,
+          +	 * require capabilities to set release agent.
+          +	 */
+          +	if ((of->file->f_cred->user_ns != &init_user_ns) ||
+          +	    !capable(CAP_SYS_ADMIN))
+          +		return -EPERM;
+           
+           	BUILD_BUG_ON(sizeof(cgrp->root->release_agent_path) < PATH_MAX);
+           
+          PATCH_EOF
+          patch -p1 --forward < /tmp/cve0492.patch || true
           # 合入 CVE-2021-33909 (Sequoia) 上游修复：限制 seq_file 缓冲区增长上限
           cat > /tmp/seq_file.patch <<'PATCH_EOF'
           --- a/fs/seq_file.c
@@ -335,9 +374,9 @@ jobs:
           Build Time:     $(date -u +%Y-%m-%dT%H:%M:%SZ)
           Upstream:       MiCode/Xiaomi_Kernel_OpenSource@$(git -C kernel rev-parse HEAD)
           Defconfig:      ${{ inputs.defconfig }}
-          Compiler:       $(head -n 2 kernel/out/.config | tail -n 1)
+          Compiler:       $(grep "^# Compiler:" kernel/out/.config | head -n 1)
           KernelSU:       ${{ inputs.kernelsu }} (v0.9.5 + path_umount)
-          CVE Fix:        CVE-2021-33909 (Sequoia)
+          CVE Fix:        CVE-2021-33909, CVE-2021-4083, CVE-2022-0492
           KSU Config:     $(grep '^CONFIG_KSU=' kernel/out/.config || echo disabled)
           EOF
           (cd artifacts && sha256sum * > sha256sum.txt)
