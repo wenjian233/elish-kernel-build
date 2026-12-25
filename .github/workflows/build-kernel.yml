@@ -253,6 +253,44 @@ jobs:
            		m->version = 0;
           PATCH_EOF
           patch -p1 --forward < /tmp/seq_file.patch || true
+          # 规范化上游 Kconfig 声明：补全 3 个无类型符号 bool，删除 defconfig 重复 FW_CACHE 行
+          cat > /tmp/kconfig_norm.patch <<'PATCH_EOF'
+          --- a/drivers/misc/Kconfig
+          +++ b/drivers/misc/Kconfig
+          @@ -585,11 +585,13 @@
+           	  using virtual interrupts and shared memory.
+           
+           config MOTOR_DRV8846
+          +        bool
+                   default n
+                   help
+                     Say Y here if you want to enable TI-drv8846 Stepper motor.
+           
+           config HALL_AKM09970
+          +        bool
+                   default n
+                   help
+                     Say Y here if you want to enable AKM09970 HALL sensor driver.
+          @@ -640,6 +642,7 @@
+           	  and exposes sysfs node to control different speeds of fan.
+           
+           config PERF_HELPER
+          +	bool
+           	default y
+           	help
+           	  this module support record perf lock history and other perf messages.
+          --- a/arch/arm64/configs/vendor/elish_user_defconfig
+          +++ b/arch/arm64/configs/vendor/elish_user_defconfig
+          @@ -770,7 +770,6 @@
+           CONFIG_HWCONF_MANAGER=y
+           CONFIG_XLOGCHAR=y
+           
+          -# CONFIG_FW_CACHE is not set
+           CONFIG_BLK_WBT=y
+           CONFIG_BLK_WBT_SQ=y
+           CONFIG_DM_SNAPSHOT=y
+          PATCH_EOF
+          patch -p1 --forward < /tmp/kconfig_norm.patch || true
           # 抑制 host 工具 extract-cert.c 在 OpenSSL 3.0 下的 deprecated 警告
           sed -i '1i #define OPENSSL_SUPPRESS_DEPRECATED' scripts/extract-cert.c
           # 应用构建工具修复（内嵌补丁）：
