@@ -57,5 +57,5 @@ tools/repack-boot.sh                 boot.img 重打包与 AVB 重签
 ## 限制
 
 - 开源内核不含 elish/enuma 专属设备树，产物 `.dtb` 为高通通用板；必须以原厂 boot.img 为底包保留其 ramdisk / dtb
-- 仅适配 Android 11 / MIUI 12.5 (21.8.20)，不兼容更高版本
+- 仅适配 Android 11 / 内核	Linux 4.19.XXX，不兼容更高版本
 - 刷入自定义内核需解锁 Bootloader，可能造成数据丢失或无法开机；操作前请自行备份
