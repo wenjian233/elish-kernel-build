@@ -16,6 +16,11 @@ on:
         required: false
         default: true
         type: boolean
+      debug_info:
+        description: 'Keep CONFIG_DEBUG_INFO (large vmlinux with DWARF symbols)'
+        required: false
+        default: false
+        type: boolean
       boot_url:
         description: 'Optional: stock boot.img URL to auto-repack with the built kernel'
         required: false
@@ -372,8 +377,11 @@ jobs:
           make $COMMON "${{ inputs.defconfig }}"
           if [ "${{ inputs.kernelsu }}" = "true" ]; then
             scripts/config --file out/.config -e KSU
-            make $COMMON olddefconfig
           fi
+          if [ "${{ inputs.debug_info }}" != "true" ]; then
+            scripts/config --file out/.config -d DEBUG_INFO
+          fi
+          make $COMMON olddefconfig
           # elish/enuma 使用 CONFIG_BUILD_ARM64_UNCOMPRESSED_KERNEL=y，
           # 默认 all 目标会生成 Image（未压缩）+ 全量 dtbs，不生成 Image.gz
           make -j$(nproc) $COMMON all 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
@@ -432,6 +440,9 @@ jobs:
           MAGIC=$(od -An -tx4 -N4 "$IMG" | tr -d ' ')
           case "$MAGIC" in 00000000|*0000) ;; *) echo "Unexpected Image magic: $MAGIC"; exit 1 ;; esac
           grep -q '^CONFIG_MODVERSIONS=y' artifacts/defconfig
+          if [ "${{ inputs.debug_info }}" != "true" ]; then
+            grep -q '^# CONFIG_DEBUG_INFO is not set' artifacts/defconfig
+          fi
           grep -q '^CONFIG_ARCH_KONA=y' artifacts/defconfig
           grep -q ' path_umount$' artifacts/System.map
           if grep -q '^CONFIG_KSU=y' artifacts/defconfig; then

@@ -25,6 +25,7 @@ Xiaomi Pad 5 Pro（elish / enuma）自定义内核构建与 boot.img 重打包�
 |---|---|
 | `defconfig` | `vendor/elish_user_defconfig` / `vendor/enuma_user_defconfig` |
 | `kernelsu` | 集成 KernelSU v0.9.5，默认开启 |
+| `debug_info` | 保留 `CONFIG_DEBUG_INFO`（较大的 `vmlinux`），默认关闭 |
 | `boot_url` | 可选，原厂 boot.img 链接，自动重打包 |
 | `boot_upload` | 可选，Actions Artifact 名（如 `stock-boot`），优先于 `boot_url` |
 
