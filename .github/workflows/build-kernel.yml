@@ -31,12 +31,6 @@ on:
         required: false
         default: ''
         type: string
-  push:
-    branches: [ master, main ]
-    paths:
-      - '.github/workflows/**'
-      - 'tools/**'
-      - 'patches/**'
 
 jobs:
   build:
@@ -96,7 +90,7 @@ jobs:
           PYTHON: python3
         run: |
           # 可选：集成 KernelSU v0.9.5（4.19 原生支持）并回移植 path_umount
-          if [ "${{ inputs.kernelsu }}" = "true" ]; then
+          if [ "${{ inputs.kernelsu || true }}" = "true" ]; then
             git clone --depth 1 --branch v0.9.5 https://github.com/tiann/KernelSU.git KernelSU
             ln -sfn "$(realpath --relative-to=drivers KernelSU/kernel)" drivers/kernelsu
             printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
@@ -150,7 +144,7 @@ jobs:
             patch -p1 < /tmp/path_umount.patch
           fi
           # KernelSU 安全模式（音量下键触发，防 bootloop）
-          if [ "${{ inputs.kernelsu }}" = "true" ]; then
+          if [ "${{ inputs.kernelsu || true }}" = "true" ]; then
             cat > /tmp/safemode.patch <<'PATCH_EOF'
           --- a/drivers/input/input.c
           +++ b/drivers/input/input.c
@@ -376,11 +370,11 @@ jobs:
           COMMON="ARCH=arm64 O=out CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=$CROSS_COMPILE \
             HOSTCFLAGS=-fcommon"
-          make $COMMON "${{ inputs.defconfig }}"
-          if [ "${{ inputs.kernelsu }}" = "true" ]; then
+          make $COMMON "${{ inputs.defconfig || 'vendor/elish_user_defconfig' }}"
+          if [ "${{ inputs.kernelsu || true }}" = "true" ]; then
             scripts/config --file out/.config -e KSU
           fi
-          if [ "${{ inputs.debug_info }}" != "true" ]; then
+          if [ "${{ inputs.debug_info || false }}" != "true" ]; then
             scripts/config --file out/.config -d DEBUG_INFO
           fi
           make $COMMON olddefconfig
@@ -433,9 +427,9 @@ jobs:
           Build ID:       ${{ github.run_id }}
           Build Time:     $(date -u +%Y-%m-%dT%H:%M:%SZ)
           Upstream:       MiCode/Xiaomi_Kernel_OpenSource@$(git -C kernel rev-parse HEAD)
-          Defconfig:      ${{ inputs.defconfig }}
+          Defconfig:      ${{ inputs.defconfig || 'vendor/elish_user_defconfig' }}
           Compiler:       $(grep "^# Compiler:" kernel/out/.config | head -n 1)
-          KernelSU:       ${{ inputs.kernelsu }} (v0.9.5 + path_umount)
+          KernelSU:       ${{ inputs.kernelsu || true }} (v0.9.5 + path_umount)
           CVE Fix:        CVE-2021-33909, CVE-2021-4083, CVE-2022-0492
           KSU Config:     $(grep '^CONFIG_KSU=' kernel/out/.config || echo disabled)
           EOF
@@ -449,7 +443,7 @@ jobs:
           MAGIC=$(od -An -tx4 -N4 "$IMG" | tr -d ' ')
           case "$MAGIC" in 147e0000|14860000) ;; *) echo "Unexpected Image magic: $MAGIC"; exit 1 ;; esac
           grep -q '^CONFIG_MODVERSIONS=y' artifacts/defconfig
-          if [ "${{ inputs.debug_info }}" != "true" ]; then
+          if [ "${{ inputs.debug_info || false }}" != "true" ]; then
             grep -q '^# CONFIG_DEBUG_INFO is not set' artifacts/defconfig
           fi
           grep -q '^CONFIG_ARCH_KONA=y' artifacts/defconfig
