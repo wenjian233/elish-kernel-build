@@ -32,7 +32,7 @@ on:
         default: ''
         type: string
   push:
-    branches: [ main ]
+    branches: [ master, main ]
     paths:
       - '.github/workflows/**'
       - 'tools/**'
@@ -447,7 +447,7 @@ jobs:
           set -e
           IMG=artifacts/Image
           MAGIC=$(od -An -tx4 -N4 "$IMG" | tr -d ' ')
-          case "$MAGIC" in 00000000|*0000) ;; *) echo "Unexpected Image magic: $MAGIC"; exit 1 ;; esac
+          case "$MAGIC" in 147e0000|14860000) ;; *) echo "Unexpected Image magic: $MAGIC"; exit 1 ;; esac
           grep -q '^CONFIG_MODVERSIONS=y' artifacts/defconfig
           if [ "${{ inputs.debug_info }}" != "true" ]; then
             grep -q '^# CONFIG_DEBUG_INFO is not set' artifacts/defconfig
