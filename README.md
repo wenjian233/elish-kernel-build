@@ -38,9 +38,13 @@ Xiaomi Pad 5 Pro（elish / enuma）内核构建与 boot.img 重打包工具。�
 | 参数 | 说明 |
 |---|---|
 | `defconfig` | 目标设备配置 |
-| `kernelsu` | 是否集成 KernelSU v0.9.5（默认开启） |
+| `kernelsu` | 是否集成 KernelSU v0.9.5（默认开启），含安全模式与 `path_umount` |
+| `boot_url` | 可选，原厂 boot.img 下载链接，云端自动重打包 |
+| `boot_upload` | 可选，先前上传到 Actions 的 Artifact 名（如 `stock-boot`），优先于 `boot_url` |
 
-约 10 分钟后在 Artifacts 下载 `elish-kernel-<run_id>`，包含 `Image`、`vmlinux`、`System.map`、`defconfig` 与 `.dtb`。
+约 10 分钟后在 Artifacts 下载 `elish-kernel-<run_id>`，包含 `Image`、`vmlinux`、`System.map`、`defconfig`、`.dtb`、`build-info.txt`（构建溯源）与 `sha256sum.txt`（校验和）。构建完成后自动校验镜像魔数、关键配置与符号、CRC 生成。
+
+安全补丁：CVE-2021-33909 (Sequoia)、CVE-2021-4083 (fget UAF)、CVE-2022-0492 (cgroup v1 release_agent)。
 
 ---
 
@@ -82,6 +86,12 @@ cd tools
 ```
 
 ---
+
+## 已知限制
+
+- 产物 `.dtb` 为高通通用板设备树，不含 elish/enuma 专属设备树；刷机必须以**当前系统版本对应的原厂 boot.img** 为底包，保留其 ramdisk / dtb
+- KernelSU v0.9.5 内核需搭配 **KernelSU v0.9.5 Manager** 使用
+- 本内核对应 Android 11 (R) / MIUI 12.5 (21.8.20)，与更高版本系统不兼容
 
 ## 免责声明
 

@@ -21,6 +21,11 @@ on:
         required: false
         default: ''
         type: string
+      boot_upload:
+        description: 'Optional: upload stock boot.img as artifact (name: stock-boot), takes priority over boot_url'
+        required: false
+        default: ''
+        type: string
   push:
     branches: [ main ]
     paths:
@@ -55,7 +60,7 @@ jobs:
           path: |
             ~/toolchains/clang
             ~/toolchains/gcc
-          key: toolchains-clang-r377782c-gcc49-v1
+          key: toolchains-clang-r377782c-gcc49-${{ hashFiles('.github/workflows/build-kernel.yml') }}
 
       - name: Setup AOSP Clang r377782c + GCC 4.9 (2021 toolchain)
         run: |
@@ -138,6 +143,34 @@ jobs:
             * Now umount can handle mount points as well as block devices.
           PATCH_EOF
             patch -p1 < /tmp/path_umount.patch
+          fi
+          # KernelSU 安全模式（音量下键触发，防 bootloop）
+          if [ "${{ inputs.kernelsu }}" = "true" ]; then
+            cat > /tmp/safemode.patch <<'PATCH_EOF'
+          --- a/drivers/input/input.c
+          +++ b/drivers/input/input.c
+          @@ -367,10 +367,19 @@
+           	return disposition;
+           }
+           
+          +#ifdef CONFIG_KSU
+          +extern bool ksu_input_hook __read_mostly;
+          +extern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);
+          +#endif
+          +
+           static void input_handle_event(struct input_dev *dev,
+           			       unsigned int type, unsigned int code, int value)
+           {
+           	int disposition = input_get_disposition(dev, type, code, &value);
+          +#ifdef CONFIG_KSU
+          +	if (unlikely(ksu_input_hook))
+          +		ksu_handle_input_handle_event(&type, &code, &value);
+          +#endif
+           
+           	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
+           		add_input_randomness(type, code, value);
+            PATCH_EOF
+            patch -p1 --forward < /tmp/safemode.patch || true
           fi
           # 合入 CVE-2021-4083 (fget UAF) 上游修复
           cat > /tmp/cve4083.patch <<'PATCH_EOF'
@@ -343,19 +376,31 @@ jobs:
           fi
           # elish/enuma 使用 CONFIG_BUILD_ARM64_UNCOMPRESSED_KERNEL=y，
           # 默认 all 目标会生成 Image（未压缩）+ 全量 dtbs，不生成 Image.gz
-          make -j$(nproc) $COMMON all
+          make -j$(nproc) $COMMON all 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Checkout repack tools
         uses: actions/checkout@v4
         with:
           path: build-scripts
 
+      - name: Download uploaded stock boot
+        if: inputs.boot_upload != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.boot_upload }}
+          path: uploaded-boot
+
       - name: Optional auto-repack boot.img
-        if: inputs.boot_url != ''
+        if: inputs.boot_url != '' || inputs.boot_upload != ''
         run: |
-          curl -fL --retry 3 -o stock-boot.img "${{ inputs.boot_url }}"
+          if [ -n "${{ inputs.boot_upload }}" ]; then
+            STOCK=$(find uploaded-boot -type f -name '*.img' | head -n 1)
+          else
+            curl -fL --retry 3 -o stock-boot.img "${{ inputs.boot_url }}"
+            STOCK="$PWD/stock-boot.img"
+          fi
           "$GITHUB_WORKSPACE/build-scripts/tools/repack-boot.sh" \
-            "$PWD/stock-boot.img" kernel/out/arch/arm64/boot/Image "$PWD/boot-custom.img"
+            "$STOCK" kernel/out/arch/arm64/boot/Image "$PWD/boot-custom.img"
           cp boot-custom.img artifacts/
 
       - name: Package artifacts
@@ -381,6 +426,23 @@ jobs:
           EOF
           (cd artifacts && sha256sum * > sha256sum.txt)
           tar -czf elish-kernel.tar.gz -C artifacts .
+
+      - name: Verify artifacts
+        run: |
+          set -e
+          IMG=artifacts/Image
+          MAGIC=$(od -An -tx4 -N4 "$IMG" | tr -d ' ')
+          case "$MAGIC" in 00000000|*0000) ;; *) echo "Unexpected Image magic: $MAGIC"; exit 1 ;; esac
+          grep -q '^CONFIG_MODVERSIONS=y' artifacts/defconfig
+          grep -q '^CONFIG_ARCH_KONA=y' artifacts/defconfig
+          grep -q ' path_umount$' artifacts/System.map
+          if grep -q '^CONFIG_KSU=y' artifacts/defconfig; then
+            grep -q ' ksu_handle_execveat$' artifacts/System.map
+          fi
+          if grep -qi 'EXPORT symbol .* version generation failed' build.log; then
+            echo "Modversion CRC generation failed"; exit 1
+          fi
+          echo "Artifact verification passed"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v5
