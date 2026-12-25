@@ -417,6 +417,7 @@ jobs:
           MAGISKBOOT="$PWD/magisk-x86/lib/x86_64/libmagiskboot.so" \
             "$GITHUB_WORKSPACE/build-scripts/tools/repack-boot.sh" \
             "$STOCK" kernel/out/arch/arm64/boot/Image "$PWD/boot-custom.img"
+          mkdir -p artifacts
           cp boot-custom.img artifacts/
 
       - name: Package artifacts
