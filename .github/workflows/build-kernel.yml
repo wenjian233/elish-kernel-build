@@ -259,6 +259,8 @@ jobs:
            		m->version = 0;
           PATCH_EOF
           patch -p1 --forward < /tmp/seq_file.patch || true
+          # 抑制 host 工具 extract-cert.c 在 OpenSSL 3.0 下的 deprecated 警告
+          sed -i '1i #define OPENSSL_SUPPRESS_DEPRECATED' scripts/extract-cert.c
           # 应用构建工具修复（内嵌补丁）：
           # 1) gcc-wrapper.py 转 Python3
           # 2) 回移植 Linux 主线 6494bd2d05 / 82db1c2910 修复 genksyms 对 packed 属性的解析
