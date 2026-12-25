@@ -169,7 +169,7 @@ jobs:
            
            	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
            		add_input_randomness(type, code, value);
-            PATCH_EOF
+          PATCH_EOF
             patch -p1 --forward < /tmp/safemode.patch || true
           fi
           # 合入 CVE-2021-4083 (fget UAF) 上游修复
