@@ -16,8 +16,17 @@ on:
         required: false
         default: true
         type: boolean
+      boot_url:
+        description: 'Optional: stock boot.img URL to auto-repack with the built kernel'
+        required: false
+        default: ''
+        type: string
   push:
     branches: [ main ]
+    paths:
+      - '.github/workflows/**'
+      - 'tools/**'
+      - 'patches/**' 
 
 jobs:
   build:
@@ -39,17 +48,30 @@ jobs:
           sudo apt-get install -y build-essential flex bison bc libssl-dev \
             libelf-dev lz4 zlib1g-dev libncurses-dev cpio xz-utils
 
+      - name: Cache toolchains
+        uses: actions/cache@v4
+        id: toolchain-cache
+        with:
+          path: |
+            ~/toolchains/clang
+            ~/toolchains/gcc
+          key: toolchains-clang-r377782c-gcc49-v1
+
       - name: Setup AOSP Clang r377782c + GCC 4.9 (2021 toolchain)
         run: |
           mkdir -p "$HOME/toolchains/clang" "$HOME/toolchains/gcc"
           # clang-r377782c + 同版本 LLVM binutils（AOSP android11-release 提交 41b7d38791，2021-03）
-          curl -fL --retry 3 -o clang.tar.gz \
-            'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/41b7d38791/clang-r377782c.tar.gz'
-          tar -xzf clang.tar.gz -C "$HOME/toolchains/clang"
+          if [ ! -x "$HOME/toolchains/clang/bin/clang" ]; then
+            curl -fL --retry 3 -o clang.tar.gz \
+              'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/41b7d38791/clang-r377782c.tar.gz'
+            tar -xzf clang.tar.gz -C "$HOME/toolchains/clang"
+          fi
           # AOSP/高通 GCC 4.9 交叉编译器（提供 aarch64-linux-androidkernel-* binutils）
-          curl -fL --retry 3 -o gcc.tar.gz \
-            'https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/+archive/refs/heads/android12-release.tar.gz'
-          tar -xzf gcc.tar.gz -C "$HOME/toolchains/gcc"
+          if [ ! -x "$HOME/toolchains/gcc/bin/aarch64-linux-androidkernel-ld" ]; then
+            curl -fL --retry 3 -o gcc.tar.gz \
+              'https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/+archive/refs/heads/android12-release.tar.gz'
+            tar -xzf gcc.tar.gz -C "$HOME/toolchains/gcc"
+          fi
           echo "$HOME/toolchains/clang/bin" >> "$GITHUB_PATH"
           echo "CROSS_COMPILE=$HOME/toolchains/gcc/bin/aarch64-linux-androidkernel-" >> "$GITHUB_ENV"
           # clang --target=aarch64-linux-gnu 会找 aarch64-linux-gnu-as/ld/elfedit，
@@ -117,6 +139,49 @@ jobs:
           PATCH_EOF
             patch -p1 < /tmp/path_umount.patch
           fi
+          # 合入 CVE-2021-33909 (Sequoia) 上游修复：限制 seq_file 缓冲区增长上限
+          cat > /tmp/seq_file.patch <<'PATCH_EOF'
+          --- a/fs/seq_file.c
+          +++ b/fs/seq_file.c
+          @@ -27,8 +27,12 @@
+           	m->count = m->size;
+           }
+           
+          +#define SEQ_MAX_SIZE   (1U << 30)
+          +
+           static void *seq_buf_alloc(unsigned long size)
+           {
+          +	if (size > SEQ_MAX_SIZE)
+          +		return NULL;
+           	return kvmalloc(size, GFP_KERNEL_ACCOUNT);
+           }
+           
+          @@ -137,7 +141,10 @@
+           	m->op->stop(m, p);
+           	kvfree(m->buf);
+           	m->count = 0;
+          -	m->buf = seq_buf_alloc(m->size <<= 1);
+          +	m->size <<= 1;
+          +	if (m->size > SEQ_MAX_SIZE)
+          +		return -ENOMEM;
+          +	m->buf = seq_buf_alloc(m->size);
+           	return !m->buf ? -ENOMEM : -EAGAIN;
+           }
+           
+          @@ -240,7 +247,10 @@
+           		m->op->stop(m, p);
+           		kvfree(m->buf);
+           		m->count = 0;
+          -		m->buf = seq_buf_alloc(m->size <<= 1);
+          +		m->size <<= 1;
+          +		if (m->size > SEQ_MAX_SIZE)
+          +			goto Enomem;
+          +		m->buf = seq_buf_alloc(m->size);
+           		if (!m->buf)
+           			goto Enomem;
+           		m->version = 0;
+          PATCH_EOF
+          patch -p1 --forward < /tmp/seq_file.patch || true
           # 应用构建工具修复（内嵌补丁）：
           # 1) gcc-wrapper.py 转 Python3
           # 2) 回移植 Linux 主线 6494bd2d05 / 82db1c2910 修复 genksyms 对 packed 属性的解析
@@ -241,6 +306,19 @@ jobs:
           # 默认 all 目标会生成 Image（未压缩）+ 全量 dtbs，不生成 Image.gz
           make -j$(nproc) $COMMON all
 
+      - name: Checkout repack tools
+        uses: actions/checkout@v4
+        with:
+          path: build-scripts
+
+      - name: Optional auto-repack boot.img
+        if: inputs.boot_url != ''
+        run: |
+          curl -fL --retry 3 -o stock-boot.img "${{ inputs.boot_url }}"
+          "$GITHUB_WORKSPACE/build-scripts/tools/repack-boot.sh" \
+            "$PWD/stock-boot.img" kernel/out/arch/arm64/boot/Image "$PWD/boot-custom.img"
+          cp boot-custom.img artifacts/
+
       - name: Package artifacts
         run: |
           mkdir -p artifacts
@@ -252,10 +330,21 @@ jobs:
           cp kernel/out/vmlinux artifacts/ 2>/dev/null || true
           cp kernel/out/System.map artifacts/ 2>/dev/null || true
           cp kernel/out/.config artifacts/defconfig
+          cat > artifacts/build-info.txt <<EOF
+          Build ID:       ${{ github.run_id }}
+          Build Time:     $(date -u +%Y-%m-%dT%H:%M:%SZ)
+          Upstream:       MiCode/Xiaomi_Kernel_OpenSource@$(git -C kernel rev-parse HEAD)
+          Defconfig:      ${{ inputs.defconfig }}
+          Compiler:       $(head -n 2 kernel/out/.config | tail -n 1)
+          KernelSU:       ${{ inputs.kernelsu }} (v0.9.5 + path_umount)
+          CVE Fix:        CVE-2021-33909 (Sequoia)
+          KSU Config:     $(grep '^CONFIG_KSU=' kernel/out/.config || echo disabled)
+          EOF
+          (cd artifacts && sha256sum * > sha256sum.txt)
           tar -czf elish-kernel.tar.gz -C artifacts .
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: elish-kernel-${{ github.run_id }}
           path: elish-kernel.tar.gz

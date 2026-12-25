@@ -59,6 +59,19 @@ cd tools
 
 ---
 
+## Quick Start
+
+1. 解锁 Bootloader（官方 `miflash_unlock`），并备份当前系统
+2. 触发 Actions 构建，下载 `elish-kernel-<run_id>`
+3. 用 `tools/repack-boot.sh` 以当前系统版本的原厂 boot.img 为底包重打包：
+   ```bash
+   cd tools
+   ./repack-boot.sh <原厂boot.img> <Image> <boot-custom.img>
+   ```
+   或在 Run workflow 时填写 `boot_url`，云端自动重打包产出 `boot-custom.img`
+4. 刷入：`fastboot flash boot_a boot-custom.img`（按当前活动槽选择 `boot_a` / `boot_b`）
+5. 若构建时启用 KernelSU，安装 KernelSU v0.9.5 Manager
+
 ## 目录
 
 ```

@@ -18,6 +18,8 @@ PART_SIZE="${4:-134217728}"
 MAGISKBOOT="$(realpath "${MAGISKBOOT:-$(dirname "$0")/magiskboot}")"
 AVBTOOL="$(realpath "${AVBTOOL:-$(dirname "$0")/avbtool.py}")"
 
+echo "提示：若内核集成了 KernelSU，请搭配 KernelSU v0.9.5 Manager 使用。"
+
 for f in "$STOCK_BOOT" "$NEW_KERNEL" "$MAGISKBOOT" "$AVBTOOL"; do
     [ -f "$f" ] || { echo "找不到文件: $f" >&2; exit 1; }
 done
