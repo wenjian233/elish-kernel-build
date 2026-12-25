@@ -1,8 +1,16 @@
 # elish-kernel-build
 
 [![Build Kernel](https://github.com/wenjian233/elish-kernel-build/actions/workflows/build-kernel.yml/badge.svg)](https://github.com/wenjian233/elish-kernel-build/actions/workflows/build-kernel.yml)
+[![Kernel](https://img.shields.io/badge/kernel-4.19.113-blue)](#支持)
+[![Android](https://img.shields.io/badge/Android-11%20%28R%29-3DDC84)](#支持)
+[![MIUI](https://img.shields.io/badge/MIUI-12.5-orange)](#支持)
+[![KernelSU](https://img.shields.io/badge/KernelSU-v0.9.5-brightgreen)](#支持)
 
-Xiaomi Pad 5 Pro（elish / enuma）内核构建与 boot.img 重打包工具。基于 [MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource) 的 `elish-r-oss` 分支，使用 GitHub Actions 在云端编译，可选集成 KernelSU。
+> Custom kernel build & boot image repacking pipeline for **Xiaomi Pad 5 Pro**.
+
+Xiaomi Pad 5 Pro（elish / enuma）内核构建与 boot.img 重打包工具。基于 [MiCode/Xiaomi_Kernel_OpenSource](https://github.com/MiCode/Xiaomi_Kernel_OpenSource) 的 `elish-r-oss` 分支，使用 GitHub Actions 在云端复现 2021 年原版构建环境，可选集成 KernelSU，保留上游完整配置。
+
+---
 
 ## 支持
 
@@ -11,9 +19,17 @@ Xiaomi Pad 5 Pro（elish / enuma）内核构建与 boot.img 重打包工具。�
 | Xiaomi Pad 5 Pro WiFi | elish | `vendor/elish_user_defconfig` |
 | Xiaomi Pad 5 Pro 5G | enuma | `vendor/enuma_user_defconfig` |
 
-- 内核 4.19.113，工具链对齐 2021 年原版：AOSP `clang-r377782c` + GCC 4.9 binutils，按 `AndroidKernel.mk` 使用 GNU ld
-- 保留上游完整配置（`CONFIG_MODVERSIONS=y` 等）
-- 可选集成 **KernelSU v0.9.5**，含 5.9 `path_umount` 回移植（模块卸载/隐藏）
+| 项目 | 规格 |
+|---|---|
+| 平台 | Qualcomm Snapdragon 870 / Kona (`CONFIG_ARCH_KONA=y`) |
+| 内核 | Linux **4.19.113** (`-perf`) |
+| 系统 | **Android 11 (R)** · **MIUI 12.5** (`RKQ1.200826.002`, 21.8.20) |
+| 编译器 | AOSP `clang-r377782c` (clang 10.0.5) + GCC 4.9 binutils |
+| 链接器 | AOSP GNU ld（对齐 `AndroidKernel.mk`） |
+| 镜像 | 未压缩 ARM64 `Image`，`CONFIG_MODVERSIONS=y`，CRC 完整 |
+| Root | 可选 **KernelSU v0.9.5** + 5.9 `path_umount` 回移植 |
+
+---
 
 ## 构建
 
@@ -25,6 +41,8 @@ Xiaomi Pad 5 Pro（elish / enuma）内核构建与 boot.img 重打包工具。�
 | `kernelsu` | 是否集成 KernelSU v0.9.5（默认开启） |
 
 约 10 分钟后在 Artifacts 下载 `elish-kernel-<run_id>`，包含 `Image`、`vmlinux`、`System.map`、`defconfig` 与 `.dtb`。
+
+---
 
 ## 重打包 boot.img
 
@@ -39,14 +57,18 @@ cd tools
 
 集成 KernelSU 的内核需搭配 **KernelSU v0.9.5 Manager** 使用。
 
+---
+
 ## 目录
 
 ```
-/workflows/build-kernel.yml   # 编译工作流
-/tools/magiskboot                     # arm64 magiskboot (Magisk v28.1)
-/tools/avbtool.py                     # AOSP avbtool 1.3.0
-/tools/repack-boot.sh                 # boot.img 重打包脚本
+/workflows/build-kernel.yml   # 编译工作流（内嵌构建工具适配补丁）
+/tools/magiskboot             # arm64 magiskboot (Magisk v28.1)
+/tools/avbtool.py             # AOSP avbtool 1.3.0
+/tools/repack-boot.sh         # boot.img 重打包与 AVB 重签
 ```
+
+---
 
 ## 免责声明
 
