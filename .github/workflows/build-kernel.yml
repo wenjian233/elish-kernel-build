@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout kernel source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: MiCode/Xiaomi_Kernel_OpenSource
           ref: elish-r-oss
@@ -54,7 +54,7 @@ jobs:
             libelf-dev lz4 zlib1g-dev libncurses-dev cpio xz-utils
 
       - name: Cache toolchains
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         id: toolchain-cache
         with:
           path: |
@@ -379,13 +379,13 @@ jobs:
           make -j$(nproc) $COMMON all 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Checkout repack tools
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           path: build-scripts
 
       - name: Download uploaded stock boot
         if: inputs.boot_upload != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: ${{ inputs.boot_upload }}
           path: uploaded-boot
@@ -407,8 +407,6 @@ jobs:
         run: |
           mkdir -p artifacts
           cp kernel/out/arch/arm64/boot/Image artifacts/ || true
-          cp kernel/out/arch/arm64/boot/Image.gz artifacts/ || true
-          cp kernel/out/arch/arm64/boot/Image.gz-dtb artifacts/ || true
           cp kernel/out/arch/arm64/boot/dts/vendor/*.dtb artifacts/ 2>/dev/null || true
           cp kernel/out/arch/arm64/boot/dts/qcom/*.dtb artifacts/ 2>/dev/null || true
           cp kernel/out/vmlinux artifacts/ 2>/dev/null || true
@@ -445,7 +443,7 @@ jobs:
           echo "Artifact verification passed"
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: elish-kernel-${{ github.run_id }}
           path: elish-kernel.tar.gz
