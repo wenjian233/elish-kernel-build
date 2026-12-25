@@ -409,7 +409,13 @@ jobs:
             curl -fL --retry 3 -o stock-boot.img "${{ inputs.boot_url }}"
             STOCK="$PWD/stock-boot.img"
           fi
-          "$GITHUB_WORKSPACE/build-scripts/tools/repack-boot.sh" \
+          # 仓库内 tools/magiskboot 为 arm64（手机用）；Runner 为 x86_64，提取对应架构
+          curl -fL --retry 3 -o Magisk.apk \
+            'https://github.com/topjohnwu/Magisk/releases/download/v28.1/Magisk-v28.1.apk'
+          unzip -o -q Magisk.apk 'lib/x86_64/libmagiskboot.so' -d magisk-x86
+          chmod +x magisk-x86/lib/x86_64/libmagiskboot.so
+          MAGISKBOOT="$PWD/magisk-x86/lib/x86_64/libmagiskboot.so" \
+            "$GITHUB_WORKSPACE/build-scripts/tools/repack-boot.sh" \
             "$STOCK" kernel/out/arch/arm64/boot/Image "$PWD/boot-custom.img"
           cp boot-custom.img artifacts/
 
